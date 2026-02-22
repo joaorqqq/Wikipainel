@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌚 WIKIPAINEL</title>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <style>
+        :root { --w-b: #002a32; --w-s: #f0f2f5; --w-a: #007bff; --t-g: #00ff00; }
+        @keyframes troll { 0%, 100% { transform: rotate(0deg) scale(1); } 25% { transform: rotate(10deg) scale(1.1); } 75% { transform: rotate(-10deg); } }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #fff; }
+        #login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; }
+        header { background: var(--w-b); color: white; padding: 10px 25px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 99; }
+        .layout { display: flex; min-height: 100vh; }
+        nav { width: 280px; background: var(--w-s); border-right: 1px solid #ddd; padding: 20px; box-sizing: border-box; }
+        main { flex: 1; padding: 40px; }
+        .card { border: 1px solid #ddd; padding: 25px; margin-bottom: 30px; border-radius: 6px; }
+        .pendente { border: 2px dashed #ff9800; background: #fffdf5; }
+        #editor-area { background: #f9f9f9; padding: 25px; border: 1px solid #ddd; margin-bottom: 30px; }
+        textarea { width: 100%; min-height: 120px; margin: 10px 0; padding: 10px; box-sizing: border-box; }
+        .css-input { font-family: monospace; background: #111; color: var(--t-g); }
+        .btn { padding: 10px 18px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .btn-a { background: var(--w-a); color: white; }
+        .views-badge { background: #333; color: white; padding: 3px 10px; border-radius: 20px; font-size: 0.7em; float: right; }
+        .rank-item { font-size: 0.8em; background: white; padding: 8px; margin: 5px 0; border-left: 4px solid var(--w-a); }
+    </style>
+</head>
+<body>
+
+<div id="login-overlay">
+    <img src="https://upload.wikimedia.org/wikipedia/en/9/9a/Trollface_non-free.png" style="width:120px; animation: troll .8s infinite;">
+    <h1>WIKIPAINEL</h1>
+    <button class="btn btn-a" onclick="doL()">ENTRAR COM GOOGLE</button>
+</div>
+
+<header>
+    <div style="display:flex; align-items:center; gap:15px; font-weight:900;">
+        <img src="https://upload.wikimedia.org/wikipedia/en/9/9a/Trollface_non-free.png" style="height:35px; animation: troll 1.2s infinite;"> WIKIPAINEL
+    </div>
+    <div id="u-n"></div>
+</header>
+
+<div class="layout">
+    <nav>
+        <input type="text" id="wiki-search" placeholder="Buscar..." style="width:100%; padding:8px; margin-bottom:20px;" onkeyup="loadP()">
+        <h4>🏆 RANKING</h4>
+        <div id="rank-container"></div>
+        <hr>
+        <button class="btn btn-a" style="width:100%" onclick="showE()">NOVO ARTIGO</button>
+    </nav>
+    <main>
+        <div id="editor-area" style="display:none;">
+            <input type="hidden" id="edit-id">
+            <input type="text" id="t-in" placeholder="Título" style="width:100%; padding:10px;">
+            <textarea id="c-in" placeholder="Conteúdo..."></textarea>
+            <textarea id="css-in" class="css-input" placeholder="/* CSS */"></textarea>
+            <button class="btn btn-a" onclick="sendP()">SALVAR</button>
+        </div>
+        <div id="p-c"></div>
+    </main>
+</div>
+
+<script>
+    const _db = "https://localparty-3bfe0-default-rtdb.firebaseio.com/";
+    const _auth = "localparty-3bfe0.firebaseapp.com";
+    const _admin = "Gn375294@gmail.com";
+
+    firebase.initializeApp({ databaseURL: _db, authDomain: _auth });
+    const a = firebase.auth(), d = firebase.database(), p = new firebase.auth.GoogleAuthProvider();
+    let user = null;
+
+    function doL() { a.signInWithPopup(p); }
+    a.onAuthStateChanged(u => { if(u) { user = u; document.getElementById('login-overlay').style.display='none'; document.getElementById('u-n').innerText = u.displayName; } loadP(); });
+
+    function md(t) { return t.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\-(.*?)\-/g, '<i>$1</i>').replace(/\n/g, '<br>'); }
+    function showE() { const area = document.getElementById('editor-area'); area.style.display = area.style.display === 'none' ? 'block' : 'none'; }
+
+    function sendP() {
+        const t = document.getElementById('t-in').value, c = document.getElementById('c-in').value, css = document.getElementById('css-in').value, id = document.getElementById('edit-id').value;
+        const payload = { t, c, css, auth: user.displayName, mail: user.email, ok: (user.email === _admin) };
+        if(id) d.ref('posts/'+id).update(payload); else d.ref('posts').push({...payload, views: 0});
+        showE();
+    }
+
+    function loadP() {
+        const query = document.getElementById('wiki-search').value.toLowerCase();
+        d.ref('posts').on('value', s => {
+            const container = document.getElementById('p-c'); const rankDiv = document.getElementById('rank-container');
+            container.innerHTML = ''; let postsArr = [];
+            s.forEach(child => {
+                const v = child.val(), id = child.key, isAdmin = user && user.email === _admin;
+                postsArr.push({id, ...v});
+                if ((v.ok || isAdmin) && (v.t.toLowerCase().includes(query) || v.c.toLowerCase().includes(query))) {
+                    if(v.ok) d.ref('posts/'+id+'/views').transaction(c => (c || 0) + 1);
+                    container.innerHTML += `<div class="card ${v.ok ? '' : 'pendente'}" style="${v.css || ''}">
+                        <span class="views-badge">👁️ ${v.views || 0}</span>
+                        <h2>${v.t}</h2><div class="wiki-content">${md(v.c)}</div><hr>
+                        <button class="btn btn-a" onclick="editP('${id}', \`${v.t}\`, \`${v.c}\`, \`${v.css || ''}\`)">EDITAR</button>
+                        ${isAdmin ? `<button class="btn" style="background:red;color:white" onclick="delP('${id}')">APAGAR</button>` : ''}
+                        ${isAdmin && !v.ok ? `<button class="btn" style="background:green;color:white" onclick="appP('${id}')">APROVAR</button>` : ''}
+                    </div>`;
+                }
+            });
+            postsArr.sort((x,y) => (y.views || 0) - (x.views || 0));
+            rankDiv.innerHTML = ''; postsArr.slice(0, 5).forEach((p, idx) => { rankDiv.innerHTML += `<div class="rank-item">#${idx+1} ${p.t}</div>`; });
+        });
+    }
+
+    function editP(id, t, c, css) { document.getElementById('edit-id').value = id; document.getElementById('t-in').value = t; document.getElementById('c-in').value = c; document.getElementById('css-in').value = css; showE(); }
+    function delP(id) { if(confirm("Apagar?")) d.ref('posts/'+id).remove(); }
+    function appP(id) { d.ref('posts/'+id).update({ ok: true }); }
+</script>
+</body>
+</html>
